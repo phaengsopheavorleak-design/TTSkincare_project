@@ -8,6 +8,7 @@ import 'layout_config_logic.dart';
 import 'product_detail_screen.dart';
 import 'product_model.dart';
 import 'skincare_service.dart';
+import 'shop_parent_screen.dart';
 
 class ProductCatalogScreen extends StatefulWidget {
   const ProductCatalogScreen({super.key});
@@ -50,9 +51,7 @@ class _ProductCatalogScreenState extends State<ProductCatalogScreen> {
   void _onCategorySelected(String cat) {
     setState(() {
       _selectedCategory = cat;
-      _futureData = cat == 'All'
-          ? _service.readAll()
-          : _service.readByCategory(cat.toLowerCase().replaceAll(' ', '-'));
+      _futureData = cat == 'All' ? _service.readAll() : _service.readByCategory(cat);
     });
   }
 
@@ -60,367 +59,326 @@ class _ProductCatalogScreenState extends State<ProductCatalogScreen> {
   Widget build(BuildContext context) {
     final config = context.watch<LayoutConfigLogic>();
     final cart = context.watch<CartLogic>();
+    final isDark = config.dark;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Skincare'),
-        actions: [
-          IconButton(
-            icon: Icon(config.dark ? Icons.light_mode : Icons.dark_mode),
-            onPressed: () => context.read<LayoutConfigLogic>().toggleDark(),
-          ),
-          IconButton(
-            icon: Icon(config.isGridStyle ? Icons.list : Icons.grid_view),
-            onPressed: () => context.read<LayoutConfigLogic>().toggleStyle(),
-          ),
-          Stack(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.shopping_bag_outlined),
-                onPressed: () => _showCart(context),
-              ),
-              if (cart.totalCount > 0)
-                Positioned(
-                  right: 6,
-                  top: 6,
-                  child: CircleAvatar(
-                    radius: 9,
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    child: Text(
-                      '${cart.totalCount}',
-                      style: const TextStyle(fontSize: 10, color: Colors.white),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildCategoryChips(),
-          Expanded(child: _buildBody(config)),
-        ],
-      ),
-      floatingActionButton: _showFab
-          ? FloatingActionButton(
-              shape: const CircleBorder(),
-              onPressed: () => _scroller.animateTo(0,
-                  duration: const Duration(milliseconds: 500),
-                  curve: Curves.easeInOut),
-              child: const Icon(Icons.arrow_upward),
-            )
-          : null,
-    );
-  }
+    final dynamicTextColor = isDark ? TTColors.textWhite : TTColors.textDark;
+    final dynamicMutedColor = isDark ? TTColors.textMutedDark : TTColors.textMuted;
 
-  Widget _buildCategoryChips() {
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        itemCount: _categories.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final cat = _categories[i];
-          final selected = cat == _selectedCategory;
-          return ChoiceChip(
-            label: Text(cat),
-            selected: selected,
-            onSelected: (_) => _onCategorySelected(cat),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildBody(LayoutConfigLogic config) {
-    return RefreshIndicator(
-      onRefresh: () async {
-        setState(() {
-          _futureData = _selectedCategory == 'All'
-              ? _service.readAll()
-              : _service.readByCategory(
-                  _selectedCategory.toLowerCase().replaceAll(' ', '-'));
-        });
-      },
-      child: FutureBuilder<List<SkincareProduct>>(
-        future: _futureData,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _buildError(snapshot.error.toString());
-          }
-          if (snapshot.connectionState == ConnectionState.done) {
-            return _buildGrid(snapshot.data!, config);
-          }
-          return _buildSkeleton(config);
-        },
-      ),
-    );
-  }
-
-  Widget _buildSkeleton(LayoutConfigLogic config) {
-    final isLandscape =
-        MediaQuery.of(context).orientation == Orientation.landscape;
-    final w = MediaQuery.of(context).size.width;
-    return Skeletonizer(
-      child: GridView.builder(
-        controller: _scroller,
-        padding: EdgeInsets.symmetric(
-            horizontal: w > 1200 ? (w - 1200) / 2 : 8, vertical: 8),
-        physics: const BouncingScrollPhysics(),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: config.isGridStyle ? (isLandscape ? 4 : 2) : 1,
-          childAspectRatio: config.isGridStyle ? 2 / 3 : 5 / 2,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-        ),
-        itemCount: 10,
-        itemBuilder: (_, __) => Card(
-          child: Column(children: [
-            Expanded(child: Container(color: Colors.grey.shade200)),
-            const SizedBox(height: 8),
-            Container(height: 14, width: 120, color: Colors.grey.shade300),
-            const SizedBox(height: 6),
-            Container(height: 12, width: 60, color: Colors.grey.shade300),
-            const SizedBox(height: 8),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGrid(List<SkincareProduct> items, LayoutConfigLogic config) {
-    if (items.isEmpty) {
-      return const Center(child: Text('No products found.'));
-    }
-    final isLandscape =
-        MediaQuery.of(context).orientation == Orientation.landscape;
-    final w = MediaQuery.of(context).size.width;
-    return GridView.builder(
-      controller: _scroller,
-      padding: EdgeInsets.symmetric(
-          horizontal: w > 1200 ? (w - 1200) / 2 : 8, vertical: 8),
-      physics: const BouncingScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: config.isGridStyle ? (isLandscape ? 4 : 2) : 1,
-        childAspectRatio: config.isGridStyle ? 2 / 3 : 5 / 2,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, i) => _buildCard(items[i], config.isGridStyle),
-    );
-  }
-
-  Widget _buildCard(SkincareProduct item, bool isGrid) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ProductDetailScreen(item)),
-      ),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: isGrid ? _gridCard(item) : _listCard(item),
-      ),
-    );
-  }
-
-  Widget _gridCard(SkincareProduct item) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CachedNetworkImage(
-                imageUrl: item.images[0],
-                fit: BoxFit.cover,
-                placeholder: (_, __) =>
-                    Container(color: Colors.grey.shade200),
-                errorWidget: (_, __, ___) =>
-                    Container(color: Colors.grey.shade300),
-              ),
-              if (item.hasDiscount)
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.pinkAccent,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '-${item.discountPercent}%',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-          child: Text(
-            item.brand,
-            style: TextStyle(
-                fontSize: 11,
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Text(item.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13)),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-          child: Row(
-            children: [
-              Text(
-                '\$${item.discountPrice}',
-                style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.primary),
-              ),
-              if (item.hasDiscount) ...[
-                const SizedBox(width: 4),
-                Text(
-                  '\$${item.price}',
-                  style: const TextStyle(
-                      fontSize: 11,
-                      decoration: TextDecoration.lineThrough,
-                      color: Colors.grey),
-                ),
-              ],
-              const Spacer(),
-              Icon(Icons.star, size: 13, color: Colors.amber.shade600),
-              Text(' ${item.rating}',
-                  style: const TextStyle(fontSize: 11)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _listCard(SkincareProduct item) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 110,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CachedNetworkImage(
-                imageUrl: item.images[0],
-                fit: BoxFit.cover,
-                placeholder: (_, __) =>
-                    Container(color: Colors.grey.shade200),
-                errorWidget: (_, __, ___) =>
-                    Container(color: Colors.grey.shade300),
-              ),
-              if (item.hasDiscount)
-                Positioned(
-                  top: 6,
-                  left: 6,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                        color: Colors.pinkAccent,
-                        borderRadius: BorderRadius.circular(5)),
-                    child: Text('-${item.discountPercent}%',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(item.brand,
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: Theme.of(context).colorScheme.primary,
-                        fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(item.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w500)),
-                const SizedBox(height: 4),
-                Text(item.category.name,
-                    style:
-                        const TextStyle(fontSize: 11, color: Colors.grey)),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text('\$${item.discountPrice}',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.primary)),
-                    if (item.hasDiscount) ...[
-                      const SizedBox(width: 6),
-                      Text('\$${item.price}',
-                          style: const TextStyle(
-                              fontSize: 12,
-                              decoration: TextDecoration.lineThrough,
-                              color: Colors.grey)),
-                    ],
-                    const Spacer(),
-                    Icon(Icons.star, size: 13, color: Colors.amber.shade600),
-                    Text(' ${item.rating}',
-                        style: const TextStyle(fontSize: 12)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildError(String error) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return TTGradientScaffold(
+      child: SafeArea(
+        bottom: false,
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline, size: 48, color: Colors.red),
-            const SizedBox(height: 8),
-            Text('Error: $error'),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () =>
-                  setState(() => _futureData = _service.readAll()),
-              icon: const Icon(Icons.refresh),
-              label: const Text('RETRY'),
+            // Top Navigation Utility Strip Row
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode, color: dynamicTextColor),
+                    onPressed: () => context.read<LayoutConfigLogic>().toggleDark(),
+                  ),
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: Icon(config.isGridStyle ? Icons.list : Icons.grid_view, color: dynamicTextColor),
+                        onPressed: () => context.read<LayoutConfigLogic>().toggleStyle(),
+                      ),
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          IconButton(
+                            icon: Icon(Icons.shopping_bag_outlined, color: dynamicTextColor, size: 26),
+                            onPressed: () => _showCart(context),
+                          ),
+                          if (cart.totalCount > 0)
+                            Positioned(
+                              right: 4,
+                              top: 4,
+                              child: CircleAvatar(
+                                radius: 8.5,
+                                backgroundColor: isDark ? TTColors.borderDark : TTColors.primary,
+                                child: Text(
+                                  '${cart.totalCount}',
+                                  style: const TextStyle(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  )
+                ],
+              ),
+            ),
+            
+            Expanded(
+              child: RefreshIndicator(
+                color: TTColors.primary,
+                onRefresh: () async {
+                  setState(() {
+                    _futureData = _selectedCategory == 'All' ? _service.readAll() : _service.readByCategory(_selectedCategory);
+                  });
+                },
+                child: SingleChildScrollView(
+                  controller: _scroller,
+                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Correct Brand Identity Header Display Component
+                      Image.asset(
+                        'assets/logo.png', // Ensure this matches your pubspec.yaml declaration path!
+                        height: 110,
+                        fit: BoxFit.contain,
+                        errorBuilder: (c, o, s) {
+                          // Clean fallback design if the asset hasn't compiled yet during hot reload
+                          return Column(
+                            children: [
+                              Icon(Icons.spa_rounded, color: isDark ? TTColors.borderDark : TTColors.primary, size: 54),
+                              const SizedBox(height: 6),
+                              Text(
+                                'TTSkinCare',
+                                style: TTText.display(size: 28, weight: FontWeight.w700, color: dynamicTextColor),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'NATURAL RADIANCE · AUTHENTIC BEAUTY',
+                        style: TextStyle(
+                          fontSize: 8, 
+                          fontWeight: FontWeight.bold, 
+                          color: dynamicMutedColor, 
+                          letterSpacing: 1.8
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+
+                      // Text-Only Horizontal Category Filters
+                      SizedBox(
+                        height: 75,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: _categories.length,
+                          itemBuilder: (context, i) {
+                            final cat = _categories[i];
+                            final isSelected = cat == _selectedCategory;
+                            return _buildCleanTextFilter(cat, isSelected, isDark);
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Icon(Icons.spa_outlined, color: dynamicTextColor, size: 22),
+                          const SizedBox(width: 8),
+                          Text(
+                            _selectedCategory.toUpperCase(), 
+                            style: TTText.display(size: 22, weight: FontWeight.w700, spacing: 0.5, color: dynamicTextColor)
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.water_drop_outlined, color: Color(0xFF9881D1), size: 18),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+
+                      FutureBuilder<List<SkincareProduct>>(
+                        future: _futureData,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Center(child: Text('Sync Error: ${snapshot.error}', style: TextStyle(color: dynamicTextColor)));
+                          }
+                          if (snapshot.connectionState == ConnectionState.done) {
+                            final products = snapshot.data ?? [];
+                            if (products.isEmpty) {
+                              return Padding(
+                                padding: const EdgeInsets.all(40.0),
+                                child: Center(child: Text('No products found.', style: TextStyle(color: dynamicMutedColor))),
+                              );
+                            }
+                            return _buildDynamicCatalogLayout(products, config, isDark);
+                          }
+                          return _buildLuxurySkeleton(config);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  // FIXED: No icons, pure text bubbles as shown in image_a4ab5e.png
+  Widget _buildCleanTextFilter(String title, bool isSelected, bool isDark) {
+    return GestureDetector(
+      onTap: () => _onCategorySelected(title),
+      child: Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Column(
+          children: [
+            Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: isSelected 
+                    ? const Color(0xFFDCA4CE).withOpacity(0.4) 
+                    : (isDark ? Colors.white.withOpacity(0.05) : Colors.white.withOpacity(0.4)),
+                border: Border.all(
+                  color: isSelected 
+                      ? (isDark ? TTColors.borderDark : TTColors.primary) 
+                      : (isDark ? Colors.white12 : const Color(0xFFE5D7EB)), 
+                  width: 1.4
+                ),
+              ),
+              child: Center(
+                child: Text(
+                  title, 
+                  style: TTText.body(
+                    size: 13, 
+                    weight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected 
+                        ? (isDark ? TTColors.textWhite : TTColors.textDark) 
+                        : (isDark ? TTColors.textMutedDark : TTColors.textMuted)
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDynamicCatalogLayout(List<SkincareProduct> items, LayoutConfigLogic config, bool isDark) {
+    final isLandscape = MediaQuery.of(context).orientation == Orientation.landscape;
+    final cart = context.read<CartLogic>();
+
+    if (config.isGridStyle) {
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: items.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: isLandscape ? 4 : 2,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 14,
+          mainAxisExtent: 320,
+        ),
+        itemBuilder: (context, i) {
+          final item = items[i];
+          return TTProductCard(
+            name: item.title,
+            brand: item.brand,
+            price: item.discountPrice.toString(),
+            imageUrl: item.images[0],
+            onAddTap: () {
+              cart.addItem(item);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('${item.title} added!'), duration: const Duration(seconds: 1)),
+              );
+            },
+          );
+        },
+      );
+    }
+
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 14),
+      itemBuilder: (context, i) {
+        final item = items[i];
+        final cardBg = isDark ? const Color(0xFF1A151D) : Colors.white;
+        final textColor = isDark ? TTColors.textWhite : TTColors.textDark;
+        final borderColor = isDark ? TTColors.borderDark.withOpacity(0.4) : TTColors.borderLight;
+
+        return Container(
+          height: 130,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: borderColor, width: 1.4),
+          ),
+          child: Row(
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: CachedNetworkImage(imageUrl: item.images[0], fit: BoxFit.cover),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(item.brand.toUpperCase(), style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: isDark ? TTColors.borderDark : TTColors.primaryLight, letterSpacing: 0.8)),
+                    Text(item.title, style: TTText.display(size: 16, weight: FontWeight.w700, color: textColor), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 4),
+                    Text('\$${item.discountPrice}', style: TTText.display(size: 14.5, weight: FontWeight.w800, color: textColor)),
+                    const Spacer(),
+                    Align(
+                      alignment: Alignment.bottomRight,
+                      child: Container(
+                        height: 32,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          gradient: LinearGradient(colors: isDark ? [const Color(0xFF8C5294), const Color(0xFF63326E)] : [const Color(0xFFCE9FD7), const Color(0xFFAD8BC9)]),
+                        ),
+                        child: TextButton(
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                          onPressed: () => cart.addItem(item),
+                          child: Text('ADD TO BAG', style: TTText.body(size: 9.5, weight: FontWeight.w800, color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildLuxurySkeleton(LayoutConfigLogic config) {
+    return Skeletonizer(
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 14,
+          mainAxisExtent: 320,
+        ),
+        itemCount: 4,
+        itemBuilder: (context, _) => Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: TTColors.borderLight, width: 1.4),
+          ),
+          child: const SizedBox.expand(),
         ),
       ),
     );
@@ -430,6 +388,8 @@ class _ProductCatalogScreenState extends State<ProductCatalogScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: context.read<LayoutConfigLogic>().dark ? const Color(0xFF1A151D) : Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => const _CartSheet(),
     );
   }
@@ -441,73 +401,63 @@ class _CartSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartLogic>();
+    final isDark = context.watch<LayoutConfigLogic>().dark;
+    final textColor = isDark ? TTColors.textWhite : TTColors.textDark;
+
     return DraggableScrollableSheet(
-      initialChildSize: 0.5,
+      initialChildSize: 0.6,
       maxChildSize: 0.9,
-      minChildSize: 0.3,
+      minChildSize: 0.4,
       expand: false,
       builder: (_, ctrl) => Column(
         children: [
           Container(
-            margin: const EdgeInsets.only(top: 8, bottom: 4),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
-            ),
+            margin: const EdgeInsets.only(top: 10, bottom: 6),
+            width: 44,
+            height: 4.5,
+            decoration: BoxDecoration(color: isDark ? Colors.white24 : Colors.grey.shade300, borderRadius: BorderRadius.circular(4)),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Cart (${cart.totalCount})',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text('Shopping Bag (${cart.totalCount})', style: TTText.display(size: 19, weight: FontWeight.w700, color: textColor)),
                 TextButton(
-                    onPressed: cart.clear, child: const Text('Clear All')),
+                  onPressed: cart.clear, 
+                  child: Text('Clear All', style: TextStyle(color: isDark ? TTColors.borderDark : TTColors.primaryLight, fontWeight: FontWeight.bold)),
+                ),
               ],
             ),
           ),
           const Divider(height: 1),
           Expanded(
             child: cart.items.isEmpty
-                ? const Center(child: Text('Your cart is empty.'))
+                ? const Center(child: Text('Your bag is currently empty.', style: TextStyle(color: TTColors.textMuted)))
                 : ListView.builder(
                     controller: ctrl,
                     itemCount: cart.items.length,
                     itemBuilder: (_, i) {
                       final ci = cart.items[i];
                       return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
                         leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: CachedNetworkImage(
-                            imageUrl: ci.product.images[0],
-                            width: 50,
-                            height: 50,
-                            fit: BoxFit.cover,
-                          ),
+                          borderRadius: BorderRadius.circular(8),
+                          child: CachedNetworkImage(imageUrl: ci.product.images[0], width: 54, height: 54, fit: BoxFit.cover),
                         ),
-                        title: Text(ci.product.title,
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text('\$${ci.product.discountPrice}'),
+                        title: Text(ci.product.title, style: TTText.display(size: 15, weight: FontWeight.w700, color: textColor), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('\$${ci.product.discountPrice}', style: TTText.body(size: 13, color: isDark ? TTColors.textMutedDark : TTColors.textMuted)),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.remove_circle_outline,
-                                  size: 20),
-                              onPressed: () =>
-                                  context.read<CartLogic>().decrementItem(
-                                        ci.product.id,
-                                      ),
+                              icon: Icon(Icons.remove_circle_outline, size: 22, color: isDark ? TTColors.borderDark : TTColors.primaryLight),
+                              onPressed: () => context.read<CartLogic>().decrementItem(ci.product.id),
                             ),
-                            Text('${ci.quantity}'),
+                            Text('${ci.quantity}', style: TTText.body(size: 14, weight: FontWeight.w700, color: textColor)),
                             IconButton(
-                              icon: const Icon(Icons.add_circle_outline,
-                                  size: 20),
-                              onPressed: () =>
-                                  context.read<CartLogic>().addItem(ci.product),
+                              icon: Icon(Icons.add_circle_outline, size: 22, color: isDark ? TTColors.borderDark : TTColors.primaryLight),
+                              onPressed: () => context.read<CartLogic>().addItem(ci.product),
                             ),
                           ],
                         ),
@@ -517,20 +467,33 @@ class _CartSheet extends StatelessWidget {
           ),
           const Divider(height: 1),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             child: SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                onPressed: cart.items.isEmpty
-                    ? null
-                    : () {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Order placed!')),
-                        );
-                        cart.clear();
-                      },
-                child: Text('Checkout  •  \$${cart.totalPrice.toStringAsFixed(2)}'),
+              height: 48,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  gradient: LinearGradient(colors: isDark ? [const Color(0xFF8C5294), const Color(0xFF63326E)] : [const Color(0xFFCE9FD7), const Color(0xFFAD8BC9)]),
+                ),
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  ),
+                  onPressed: cart.items.isEmpty
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order complete!')));
+                          cart.clear();
+                        },
+                  child: Text(
+                    'PROCEED TO CHECKOUT  •  \$${cart.totalPrice.toStringAsFixed(2)}',
+                    style: TTText.body(size: 12, weight: FontWeight.w800, color: Colors.white, spacing: 0.8),
+                  ),
+                ),
               ),
             ),
           ),
